@@ -1,0 +1,12 @@
+name: rnaseq-demo
+channels: [conda-forge, bioconda]
+dependencies:
+  - python=3.11
+  - fastqc
+  - multiqc
+  - fastp
+  - hisat2
+  - samtools
+  - subread>=2.0.3
+  - bioconductor-deseq2
+  - r-pheatmap
