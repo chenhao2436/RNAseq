@@ -1,0 +1,16 @@
+# Local inputs, outputs and analysis history
+raw/
+ref/
+work/
+results/
+demo/
+*.fastq*
+*.fq*
+*.bam*
+*.sam
+*.cram*
+*.rds
+*.log
+.Rhistory
+.RData
+.env
