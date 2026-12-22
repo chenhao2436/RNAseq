@@ -10,3 +10,6 @@ dependencies:
   - subread>=2.0.3
   - bioconductor-deseq2
   - r-pheatmap
+  - numpy
+  - scipy
+  - matplotlib-base>=3.6

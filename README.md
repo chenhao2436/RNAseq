@@ -35,6 +35,21 @@ Rscript scripts/02_analysis.R work
 
 本地分析输出在 `results/work/`。脚本适用于独立重复的简单分组设计。若有配对或批次因素，需根据实验设计调整模型。避免提交原始数据、日志和结果。
 
+## 绘制带行聚类树的表达热图
+
+运行完 02_analysis.R 后，在仓库根目录执行相应命令。已有环境可先运行 `micromamba install -n rnaseq-demo -c conda-forge numpy scipy "matplotlib-base>=3.6"`。
+
+```bash
+python scripts/03_heatmap.py demo  # 模拟数据
+# 本地数据完成分析后，改用 python scripts/03_heatmap.py work
+```
+
+脚本按 `samples.tsv` 的 sample 列，从对应的 `results/demo/family.tsv` 或 `results/work/family.tsv` 读取各重复的 TPM。输出在同一结果目录，包含 500 dpi 的 `cluster.png` 和矢量版 `cluster.pdf`、`cluster.svg`。
+
+- 每行一个基因。先计算 log₂(TPM + 1)，再减去该行均值、除以样本标准差。保留 TPM 为 0 的观测。恒定行的标准差为零，绘图时跳过并打印名称。
+- 左侧按表达模式进行层次聚类，使用欧氏距离和平均连接法。右侧标注基因名，横轴按样本表顺序排列，不对样本聚类。
+- 蓝、白、红分别表示低于、接近和高于该基因自身的平均水平。色标两端在 −3 和 3 饱和。比较不同基因的表达丰度请查看 TPM 表。
+
 ## 每一步看什么
 
 | 步骤 | 方法与输出 | 解读要点 |
