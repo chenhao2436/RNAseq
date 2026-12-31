@@ -19,21 +19,69 @@ Rscript scripts/02_analysis.R demo
 
 打开 `results/demo/family.tsv`，先看 Family1 在 T1 的三个重复，再比较两组均值和模型倍数。模拟时给 P2 的 Family1 在 T1 设定了 5 倍的期望计数，给 Family2 在 T2 设定了 1/5 倍。随机波动及文库标准化会使估计值有所偏离。
 
-## 从 FASTQ 开始
+## 分步处理双端 FASTQ
 
-1. 按照 `demo/samples.tsv` 和 `demo/family.tsv` 的格式，在本地准备 `work/samples.tsv` 和 `work/family.tsv`。脚本约定用 P1、P2 指代两个亲本，时期用 T1、T2 等简短代号。家族表的 gene 与注释中的 gene_id 一致，行顺序决定热图顺序。
-2. 每个样本准备一对文件，如 `raw/P1_T1_1_R1.fq.gz` 和 `raw/P1_T1_1_R2.fq.gz`。校验清单 `raw/MD5.txt` 中的路径相对 raw 目录。
-3. 将同一版本的基因组与注释放入 `ref/genome.fa` 和 `ref/genes.gtf`。核对染色体名称、exon 和 gene_id。如果手中是 GFF3，先核对 exon → 转录本 → 基因的归属并转换为 GTF。若已经整理成基因级 SAF，可将计数命令中的 `-t exon -g gene_id -a ref/genes.gtf` 改为 `-F SAF -a ref/genes.saf`。
-4. 根据建库记录选择链方向。0 为非链特异，1 为正向，2 为反向。若记录缺失，可先在同一批抽样双端片段上分别计数，比较方向 1 和 2 的 Assigned。接近各半支持非链特异，某一方向明显占优时再核对建库协议。
+已激活环境时直接从 00 开始。以下每条命令独立运行，在仓库根目录逐步执行。示例的亲本、时期和文件名均为虚构。旧版合并脚本保留，分步处理时不用运行它们。
+
+### 00–01 样本与文件校验
+
+在仓库外保留交付目录。文件名示例为 `../delivery/Rawdata/P1-T1-1/P1-T1-1_R1.fq.gz`，另有同名 R2。指定实际文件名中的大小写，时期列自动转成大写。样本名保留原样。脚本不递归搜集其他项目的文件。
 
 ```bash
-# 仅以已确认非链特异的文库为例
-bash scripts/01_reads.sh 0
-# 检查 work/report 和 work/counts.txt.summary 后继续
-Rscript scripts/02_analysis.R work
+python3 steps/00_prepare.py ../delivery/Rawdata --parents P1 P2 --stages T1 T2 --reps 3
+cat work/samples.tsv
+python3 steps/01_md5.py ../delivery/md5.txt
 ```
 
-本地分析输出在 `results/work/`。脚本适用于独立重复的简单分组设计。若有配对或批次因素，需根据实验设计调整模型。避免提交原始数据、日志和结果。
+示例应有 12 个文库和 24 条校验记录。检查表中每个样本的归属，以及日志最后的 `PASS 24/24`。支持每行一个校验值和一个文件名的清单，按文件名匹配。更换原始文件后重新校验。每个批次使用独立工作目录。
+
+### 02–03 质控和清洗
+
+```bash
+export THREADS=4
+bash steps/02_fastqc.sh raw
+bash steps/03_fastp.sh
+bash steps/02_fastqc.sh clean
+```
+
+各步分别输出到 `work/report_raw`、`work/report_fastp`、`work/report_clean`。核对文库数量、接头、保留率、GC 及末端质量。线程数请按服务器分配额度设置。
+
+### 04–07 比对、建库方向复核及计数
+
+准备同版本的 `ref/genome.fa` 和注释。基因级外显子注释 `ref/exons.saf` 或含 exon 和 gene_id 的 `ref/genes.gtf` 二选一。若已有同一参考序列的 HISAT2 索引，可将完整索引按 `work/index/genome.*.ht2` 或 `.ht2l` 放置，跳过 04。
+
+```bash
+bash steps/04_index.sh
+bash steps/05_align.sh
+bash steps/06_strand.sh
+cat work/strand.tsv
+# 仅以已确认非链特异性建库为例
+bash steps/07_counts.sh 0
+```
+
+查看 `work/logs/*.hisat2.log` 及 `work/counts.txt.summary`。06 按模板抽取约 1%，以同一注释对三个方向分别计数。fraction1 为 s1/(s1+s2)，接近 0.5 支持非链特异，接近 1 或 0 分别支持正向或反向。结合建库记录、分配片段数和重复一致性选择 0、1 或 2。结果不一致时先核对文库，勿混用同一参数。
+
+### 08–10 表达量、重复一致性和差异检验
+
+```bash
+Rscript steps/08_tpm.R
+Rscript steps/09_qc.R
+# 查看样本分组、PCA 和相关性后，再指定对照亲本
+Rscript steps/10_deseq2.R P1
+```
+
+在 `results/work/` 中查看原始计数、TPM、Pearson、PCA 和每个时期的全基因结果。P1 是对照，正值代表 P2 较高。仅适用于两个亲本、独立重复的分组设计。若组织或建库批次与时期重合，避免将跨时期差异解释为单一时间效应。
+
+### 11–12 提取家族成员与聚类绘图
+
+在 `work/family.tsv` 填写制表符分隔的两列，表头为 `gene` 和 `name`，依次存放与计数表一致的基因 ID 和展示名。前面各步不需要该文件。
+
+```bash
+Rscript steps/11_family.R
+python3 scripts/03_heatmap.py work
+```
+
+查看 `results/work/family.tsv`、`TPM.pdf`、`log2FC.pdf` 及 `cluster.*`。改变家族名单只需重跑这两步。若改变计数参数则从 07 重新执行后续步骤。
 
 ## 绘制带行聚类树的表达热图
 

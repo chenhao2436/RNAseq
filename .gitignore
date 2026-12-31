@@ -14,3 +14,6 @@ demo/
 .Rhistory
 .RData
 .env
+
+__pycache__/
+*.pyc
